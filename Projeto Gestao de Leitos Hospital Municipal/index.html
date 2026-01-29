@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sistema de Gestão de Leitos Hospitalares</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif;}
+body{margin:0;background:#f4f6f9;}
+header{background:#0f172a;color:#fff;padding:15px;text-align:center;font-size:20px;font-weight:bold;}
+.container{padding:20px;max-width:1200px;margin:auto;}
+
+/* Abas lado a lado fixas */
+.tabs{display:flex;justify-content:space-around;background:white;padding:10px;border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,0.1);margin-bottom:20px;}
+.tab-btn{flex:1;padding:12px 0;border:none;border-radius:8px;cursor:pointer;font-weight:bold;background:#e5e7eb;margin:0 5px;transition:background 0.3s,color 0.3s;}
+.tab-btn.active{background:#2563eb;color:white;}
+.tab-btn:hover{background:#3b82f6;color:white;}
+.tab-content{display:none;}
+.tab-content.active{display:block;}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px;}
+.card{background:#fff;padding:15px;border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,0.1);}
+h2{margin-top:0;color:#0f172a;}
+input,select,button{padding:8px;margin:5px 0;width:100%;border-radius:6px;border:1px solid #ccc;}
+button{background:#2563eb;color:white;border:none;cursor:pointer;font-weight:bold;}
+button:hover{background:#1e40af;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left;}
+th{background:#f1f5f9;}
+.status-livre{color:green;font-weight:bold;}
+.status-ocupado{color:red;font-weight:bold;}
+.delete-btn{background:#dc2626;}
+.delete-btn:hover{background:#7f1d1d;}
+
+.dashboard{display:flex;gap:15px;flex-wrap:wrap;}
+.metric{background:white;padding:15px;border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,0.1);flex:1;min-width:200px;text-align:center;}
+.metric h3{margin:0;color:#475569;}
+.metric span{font-size:28px;font-weight:bold;color:#0f172a;}
+
+.graficos{display:flex;justify-content:center;align-items:center;gap:40px;margin-top:20px;flex-wrap:wrap;}
+.graficos canvas{width:280px;height:280px;}
+
+.mapa-setor{margin-bottom:20px;}
+.setor-titulo{font-weight:bold;margin-bottom:10px;color:#0f172a;}
+.leito{display:inline-block;padding:10px 15px;margin:5px;border-radius:6px;background:#e5e7eb;cursor:pointer;position:relative;}
+.leito.ocupado{background:#dc2626;color:white;}
+.leito.livre{background:#16a34a;color:white;}
+.tooltip{position:absolute;background:#0f172a;color:white;padding:5px 8px;border-radius:6px;top:-35px;left:50%;transform:translateX(-50%);display:none;font-size:12px;white-space:nowrap;z-index:10;}
+
+@media(max-width:700px){
+  .graficos{flex-direction:column;gap:20px;}
+  .graficos canvas{width:80%;height:auto;}
+  .tabs{flex-direction: column;}
+  .tab-btn{margin: 5px 0;}
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<header>Sistema de Gestão de Leitos Hospitalares</header>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="abrirAba(event,'dashboard')">Dashboard</button>
+    <button class="tab-btn" onclick="abrirAba(event,'setores')">Setores</button>
+    <button class="tab-btn" onclick="abrirAba(event,'leitos')">Leitos</button>
+    <button class="tab-btn" onclick="abrirAba(event,'pacientes')">Pacientes</button>
+    <button class="tab-btn" onclick="abrirAba(event,'mapaLeitos')">Mapa de Leitos</button>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="dashboard" class="tab-content active">
+    <div class="dashboard">
+      <div class="metric"><h3>Total de Leitos</h3><span id="totalLeitos">0</span></div>
+      <div class="metric"><h3>Leitos Ocupados</h3><span id="leitosOcupados">0</span></div>
+      <div class="metric"><h3>Leitos Livres</h3><span id="leitosLivres">0</span></div>
+      <div class="metric"><h3>Taxa de Ocupação</h3><span id="taxaOcupacao">0%</span></div>
+    </div>
+    <div class="graficos">
+      <canvas id="graficoOcupacao"></canvas>
+      <canvas id="graficoPorSetor"></canvas>
+    </div>
+  </div>
+
+  <!-- Setores -->
+  <div id="setores" class="tab-content">
+    <div class="card">
+      <h2>Cadastrar Setor</h2>
+      <input id="setorNome" placeholder="Nome do setor" />
+      <button onclick="cadastrarSetor()">Cadastrar Setor</button>
+      <ul id="listaSetores"></ul>
+    </div>
+  </div>
+
+  <!-- Leitos -->
+  <div id="leitos" class="tab-content">
+    <div class="grid">
+      <div class="card">
+        <h2>Cadastrar Leito</h2>
+        <input id="leitoNumero" placeholder="Número do leito" />
+        <select id="leitoSetor"></select>
+        <button onclick="cadastrarLeito()">Cadastrar Leito</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Lista de Leitos</h2>
+      <table>
+        <thead><tr><th>Leito</th><th>Setor</th><th>Status</th><th>Paciente</th><th>Ações</th></tr></thead>
+        <tbody id="tabelaLeitos"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Pacientes -->
+  <div id="pacientes" class="tab-content">
+    <div class="card">
+      <h2>Cadastrar Paciente</h2>
+      <input id="pacienteNome" placeholder="Nome do paciente" />
+      <input id="pacienteIdade" type="number" placeholder="Idade" />
+      <input id="pacienteDiag" placeholder="Diagnóstico" />
+      <select id="pacienteLeito">
+        <option value="">Selecione o leito</option>
+      </select>
+      <input id="dataInternacao" type="date" placeholder="Data de Internação" />
+      <input id="horaInternacao" type="time" placeholder="Hora de Internação" />
+      <button onclick="cadastrarPaciente()">Cadastrar Paciente</button>
+    </div>
+  </div>
+
+  <!-- Mapa de Leitos -->
+  <div id="mapaLeitos" class="tab-content">
+    <h2>Mapa de Leitos por Setor</h2>
+    <div id="mapaContainer"></div>
+  </div>
+</div>
+
+<script>
+let setores=[], leitos=[], pacientes=[];
+let grafico, graficoSetor;
+
+function abrirAba(event,id){
+  document.querySelectorAll('.tab-content').forEach(tab=>tab.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(btn=>btn.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if(id==='mapaLeitos') renderizarMapa();
+}
+
+function salvarDados(){
+  localStorage.setItem('setores',JSON.stringify(setores));
+  localStorage.setItem('leitos',JSON.stringify(leitos));
+  localStorage.setItem('pacientes',JSON.stringify(pacientes));
+  atualizarGrafico();
+  atualizarGraficoPorSetor();
+}
+function carregarDados(){
+  setores=JSON.parse(localStorage.getItem('setores'))||[];
+  leitos=JSON.parse(localStorage.getItem('leitos'))||[];
+  pacientes=JSON.parse(localStorage.getItem('pacientes'))||[];
+  atualizarSetores();
+  atualizarLeitos();
+}
+window.onload=carregarDados;
+
+// Setores
+function cadastrarSetor(){
+  const nome=document.getElementById('setorNome').value;
+  if(!nome)return alert('Informe o nome do setor');
+  setores.push(nome);
+  salvarDados();
+  atualizarSetores();
+  document.getElementById('setorNome').value='';
+}
+function atualizarSetores(){
+  const lista=document.getElementById('listaSetores');
+  const selectLeito=document.getElementById('leitoSetor');
+  lista.innerHTML=''; selectLeito.innerHTML='';
+  setores.forEach(s=>{
+    lista.innerHTML+=`<li>${s}</li>`;
+    selectLeito.innerHTML+=`<option value="${s}">${s}</option>`;
+  });
+}
+
+// Leitos
+function cadastrarLeito(){
+  const numero=document.getElementById('leitoNumero').value;
+  const setor=document.getElementById('leitoSetor').value;
+  if(!numero||!setor)return alert('Preencha todos os campos');
+  leitos.push({numero,setor,status:'Livre',paciente:null});
+  salvarDados();
+  atualizarLeitos();
+  document.getElementById('leitoNumero').value='';
+}
+function atualizarLeitos(){
+  const tabela=document.getElementById('tabelaLeitos');
+  const selectPaciente=document.getElementById('pacienteLeito');
+  tabela.innerHTML=''; selectPaciente.innerHTML='<option value="">Selecione o leito</option>';
+  leitos.forEach((l,i)=>{
+    const statusClass=l.status==='Livre'?'status-livre':'status-ocupado';
+    tabela.innerHTML+=`<tr><td>${l.numero}</td><td>${l.setor}</td><td class="${statusClass}">${l.status}</td><td>${l.paciente||'-'}</td><td><button class="delete-btn" onclick="excluirLeito(${i})">Excluir</button></td></tr>`;
+    if(l.status==='Livre') selectPaciente.innerHTML+=`<option value="${l.numero}">${l.numero}</option>`;
+  });
+  atualizarDashboard();
+  atualizarGrafico();
+  atualizarGraficoPorSetor();
+}
+function excluirLeito(i){leitos.splice(i,1);salvarDados();atualizarLeitos();}
+
+// Pacientes
+function cadastrarPaciente(){
+  const nome=document.getElementById('pacienteNome').value;
+  const idade=document.getElementById('pacienteIdade').value;
+  const diag=document.getElementById('pacienteDiag').value;
+  const leitoNum=document.getElementById('pacienteLeito').value;
+  const data=document.getElementById('dataInternacao').value;
+  const hora=document.getElementById('horaInternacao').value;
+
+  if(!nome||!leitoNum||!data||!hora) return alert('Preencha todos os campos obrigatórios');
+
+  const leito=leitos.find(l=>l.numero==leitoNum);
+  if(!leito||leito.status==='Ocupado') return alert('Leito indisponível');
+
+  leito.status='Ocupado';
+  leito.paciente=nome;
+
+  const dataInternacao=new Date(`${data}T${hora}`);
+  pacientes.push({nome,idade,diag,leito:leitoNum,dataInternacao:dataInternacao.toISOString()});
+
+  salvarDados();
+  atualizarLeitos();
+
+  document.getElementById('pacienteNome').value='';
+  document.getElementById('pacienteIdade').value='';
+  document.getElementById('pacienteDiag').value='';
+  document.getElementById('dataInternacao').value='';
+  document.getElementById('horaInternacao').value='';
+}
+
+// Dashboard
+function atualizarDashboard(){
+  const total=leitos.length;
+  const ocupados=leitos.filter(l=>l.status==='Ocupado').length;
+  const livres=total-ocupados;
+  const taxa=total>0?((ocupados/total)*100).toFixed(1):0;
+  document.getElementById('totalLeitos').innerText=total;
+  document.getElementById('leitosOcupados').innerText=ocupados;
+  document.getElementById('leitosLivres').innerText=livres;
+  document.getElementById('taxaOcupacao').innerText=taxa+'%';
+}
+
+function atualizarGrafico(){
+  const ocupados=leitos.filter(l=>l.status==='Ocupado').length;
+  const livres=leitos.filter(l=>l.status==='Livre').length;
+  const ctx=document.getElementById('graficoOcupacao').getContext('2d');
+  if(grafico)grafico.destroy();
+  grafico=new Chart(ctx,{type:'pie',data:{labels:['Ocupados','Livres'],datasets:[{data:[ocupados,livres],backgroundColor:['#dc2626','#16a34a']}]},options:{responsive:true}});
+}
+
+function atualizarGraficoPorSetor(){
+  const dados={};
+  setores.forEach(s=>{dados[s]={ocupados:0,livres:0};});
+  leitos.forEach(l=>{if(l.status==='Ocupado')dados[l.setor].ocupados+=1;else dados[l.setor].livres+=1;});
+  const labels=Object.keys(dados);
+  const dataOcupados=labels.map(l=>dados[l].ocupados);
+  const dataLivres=labels.map(l=>dados[l].livres);
+  const ctx=document.getElementById('graficoPorSetor').getContext('2d');
+  if(graficoSetor)graficoSetor.destroy();
+  graficoSetor=new Chart(ctx,{type:'bar',data:{labels:labels,datasets:[{label:'Ocupados',data:dataOcupados,backgroundColor:'#dc2626'},{label:'Livres',data:dataLivres,backgroundColor:'#16a34a'}]},options:{responsive:true,scales:{y:{beginAtZero:true}}}});
+}
+
+// Mapa de Leitos com Data/Hora
+function renderizarMapa(){
+  const container=document.getElementById('mapaContainer'); 
+  container.innerHTML='';
+
+  setores.forEach(s=>{
+    const setorDiv=document.createElement('div'); 
+    setorDiv.classList.add('mapa-setor');
+    setorDiv.innerHTML=`<div class='setor-titulo'>${s}</div>`;
+
+    leitos.filter(l=>l.setor===s).forEach(l=>{
+      const leitoDiv=document.createElement('div'); 
+      leitoDiv.classList.add('leito'); 
+      leitoDiv.classList.add(l.status==='Ocupado'?'ocupado':'livre'); 
+      leitoDiv.innerText=l.numero;
+
+      const tooltip=document.createElement('div'); 
+      tooltip.classList.add('tooltip');
+
+      if(l.paciente){
+        const paciente=pacientes.find(p=>p.leito===l.numero);
+        let dias=0, dataHora='';
+
+        if(paciente && paciente.dataInternacao){
+          const inicio=new Date(paciente.dataInternacao);
+          const agora=new Date();
+          dias=Math.floor((agora-inicio)/(1000*60*60*24));
+
+          const dia=inicio.getDate().toString().padStart(2,'0');
+          const mes=(inicio.getMonth()+1).toString().padStart(2,'0');
+          const ano=inicio.getFullYear();
+          const hora=inicio.getHours().toString().padStart(2,'0');
+          const min=inicio.getMinutes().toString().padStart(2,'0');
+          dataHora=`${dia}/${mes}/${ano} ${hora}:${min}`;
+        }
+
+        tooltip.innerText=`Paciente: ${l.paciente}\nInternado há: ${dias} dia(s)\nData/Hora: ${dataHora}`;
+      } else { 
+        tooltip.innerText='Leito livre'; 
+      }
+
+      leitoDiv.appendChild(tooltip);
+      leitoDiv.addEventListener('mouseenter',()=>{tooltip.style.display='block';});
+      leitoDiv.addEventListener('mouseleave',()=>{tooltip.style.display='none';});
+
+      leitoDiv.addEventListener('click',()=>{
+        if(l.status==='Ocupado'){
+          if(confirm(`Deseja liberar o leito ${l.numero} ocupado pelo paciente ${l.paciente}?`)){
+            l.status='Livre'; 
+            l.paciente=null; 
+            pacientes=pacientes.filter(p=>p.leito!==l.numero);
+            salvarDados(); 
+            atualizarLeitos(); 
+            renderizarMapa();
+          }
+        } else { 
+          alert(`Leito ${l.numero} está livre.`); 
+        }
+      });
+
+      setorDiv.appendChild(leitoDiv);
+    });
+
+    container.appendChild(setorDiv);
+  });
+}
+</script>
+
+</body>
+</html>
